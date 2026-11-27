@@ -1,4 +1,4 @@
-"""The move pipeline: repertoire -> Polyglot book -> Stockfish -> style/strength selection."""
+"""The move pipeline: repertoire -> style signature -> move book -> Stockfish -> style/strength selection."""
 from __future__ import annotations
 
 import random
@@ -7,9 +7,10 @@ from dataclasses import dataclass, field
 import chess
 import chess.engine
 
-from .config import BotSettings, polyglot_books
+from .books import MoveBook, discover_books
+from .config import BotSettings
 from .engine import Candidate, EngineWrapper
-from .openings import OpeningBook, polyglot_move
+from .openings import OpeningBook
 from .strength import StrengthPlan, plan_for
 from .styles import pick, style_override
 
@@ -23,10 +24,11 @@ MIN_PROBE_MOVETIME = 0.2  # below this the probe overhead isn't worth it
 @dataclass
 class MoveDecision:
     move: chess.Move
-    source: str  # "repertoire" | "style" | "polyglot" | "engine" | "easy" | "forced"
+    source: str  # "repertoire" | "style" | "book" | "engine" | "easy" | "forced"
     score_cp: int | None = None  # side to move's POV
     mate: int | None = None
     pv: list[chess.Move] = field(default_factory=list)
+    detail: str | None = None  # e.g. which move book
 
     def white_pov(self, board: chess.Board) -> dict | None:
         """Eval for the position before the move, from White's POV (for eval bars)."""
@@ -41,9 +43,9 @@ class MoveDecision:
 class SemsBot:
     def __init__(self, engine: EngineWrapper, book: OpeningBook | None = None, rng: random.Random | None = None):
         self.engine = engine
-        self.book = book or OpeningBook.load()
+        self.book = book or OpeningBook.load_all()
         self.rng = rng or random.Random()
-        self._polyglot = polyglot_books()
+        self.move_books: list[MoveBook] = discover_books()
 
     def choose_move(
         self,
@@ -66,10 +68,12 @@ class SemsBot:
         move = style_override(board, settings.style)
         if move is not None:
             return MoveDecision(move, "style")
-        if settings.use_polyglot and self._polyglot:
-            move = polyglot_move(board, self._polyglot, self.rng)
-            if move is not None and move in board.legal_moves:
-                return MoveDecision(move, "polyglot")
+        if settings.book != "none":
+            for move_book in self.move_books:
+                if settings.book in ("all", move_book.id):
+                    move = move_book.choose(board, self.rng)
+                    if move is not None:
+                        return MoveDecision(move, "book", detail=move_book.name)
 
         if len(legal) == 1:
             return MoveDecision(legal[0], "forced")

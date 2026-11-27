@@ -4,5 +4,10 @@ __pycache__/
 .pytest_cache/
 .env
 engines/
-books/*.bin
+# Your own openings and books stay private (game exports contain usernames)
+openings/*
+!openings/README.md
+!openings/example.pgn
+books/*
+!books/README.md
 *.egg-info/

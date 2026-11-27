@@ -29,8 +29,8 @@ from sems.openings import OpeningBook  # noqa: E402
 
 def parse_spec(spec: str) -> BotSettings:
     if spec == "max":
-        return BotSettings(use_polyglot=False)
-    fields: dict[str, object] = {"use_polyglot": False}
+        return BotSettings(book="none")
+    fields: dict[str, object] = {"book": "none"}  # books would make games repeat; pass book=<id> to test one
     for part in spec.split(","):
         key, _, value = part.partition("=")
         fields[key.strip()] = None if value.strip() in ("none", "null", "max") else value.strip()

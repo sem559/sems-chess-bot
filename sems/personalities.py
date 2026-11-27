@@ -24,10 +24,11 @@ class Personality:
     style: Style
     openings: dict[str, str]  # bot color ("white"/"black") -> opening id
     lines: dict[str, tuple[str, ...]]
+    book: str = "all"  # move book from books/ ("all", "none" or a book id)
 
     def settings(self, bot_color: chess.Color, **overrides) -> BotSettings:
         opening = self.openings.get("white" if bot_color == chess.WHITE else "black")
-        return BotSettings(elo=self.elo, style=self.style, opening=opening, **overrides)
+        return BotSettings(elo=self.elo, style=self.style, opening=opening, book=self.book, **overrides)
 
     def to_dict(self) -> dict:
         return {"id": self.id, "name": self.name, "avatar": self.avatar, "tagline": self.tagline,
@@ -39,7 +40,7 @@ def load_personalities(path: Path = DATA) -> dict[str, Personality]:
     return {
         p["id"]: Personality(
             p["id"], p["name"], p["avatar"], p["tagline"], p["elo"], Style(p["style"]),
-            dict(p["openings"]), {k: tuple(v) for k, v in p["lines"].items()},
+            dict(p["openings"]), {k: tuple(v) for k, v in p["lines"].items()}, p.get("book", "all"),
         )
         for p in raw
     }

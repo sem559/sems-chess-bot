@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from ..books import discover_books
 from ..bot import MoveDecision, SemsBot
 from ..config import MAX_ELO, MIN_ELO, BotSettings, Style
 from ..engine import EngineWrapper
@@ -27,7 +28,8 @@ from ..strength import SF_MIN_ELO
 STATIC = Path(__file__).resolve().parent / "static"
 # Some Windows registries map .js to text/plain, which browsers refuse for ES modules.
 mimetypes.add_type("text/javascript", ".js")
-BOOK = OpeningBook.load()
+BOOK = OpeningBook.load_all()  # built-in + your openings/ files
+MOVE_BOOKS = discover_books()  # your books/ files
 PERSONALITIES = load_personalities()
 REPORT_DEPTH, REPORT_SECONDS = 12, 0.2  # per position: fast enough for a ~10 s report
 
@@ -61,11 +63,20 @@ def index() -> FileResponse:
     return FileResponse(STATIC / "index.html")
 
 
+def _reload_content() -> None:
+    """Re-read openings/ and books/ so new files show up without restarting the app."""
+    global BOOK, MOVE_BOOKS
+    BOOK, MOVE_BOOKS = OpeningBook.load_all(), discover_books()
+
+
 @app.get("/api/meta")
 def meta() -> dict:
+    _reload_content()
     return {
         "styles": [s.value for s in Style],
         "openings": [o.to_dict() for o in BOOK.openings.values()],
+        "books": [b.to_dict() for b in MOVE_BOOKS],
+        "problems": BOOK.problems,
         "personalities": [p.to_dict() for p in PERSONALITIES.values()],
         "elo": {"min": MIN_ELO, "max": MAX_ELO, "native_min": SF_MIN_ELO},
     }
@@ -93,6 +104,7 @@ class GameSession:
         if self._bot is None:
             engine = await run_in_threadpool(EngineWrapper)
             self._bot = SemsBot(engine, BOOK)
+        self._bot.book, self._bot.move_books = BOOK, MOVE_BOOKS  # pick up reloaded files
         return self._bot
 
     def close(self) -> None:
@@ -177,8 +189,10 @@ async def _bot_turn(session: GameSession, ws: WebSocket) -> None:
     decision: MoveDecision = await run_in_threadpool(bot.choose_move, before.copy(), session.settings)
     session.eval = decision.white_pov(session.board) or session.eval
     session.bot_source = decision.source
-    if decision.source == "repertoire" and session.settings.opening:
+    if decision.source == "repertoire" and session.settings.opening in BOOK.openings:
         session.bot_source = f"repertoire: {BOOK.get(session.settings.opening).name}"
+    elif decision.source == "book" and decision.detail:
+        session.bot_source = f"book: {decision.detail}"
     session.board.push(decision.move)
     session.report = None
     await ws.send_json(session.state())
@@ -218,14 +232,19 @@ async def _report(session: GameSession, ws: WebSocket) -> None:
     await ws.send_json({"type": "report", "human": "white" if session.human else "black", **session.report})
 
 
-CLIENT_SETTING_FIELDS = {"elo", "style", "opening", "movetime"}  # threads/hash stay server defaults
+CLIENT_SETTING_FIELDS = {"elo", "style", "opening", "book", "movetime"}  # threads/hash stay server defaults
 
 
 def _client_settings(msg: dict) -> BotSettings:
     raw = msg.get("settings") or {}
     if not isinstance(raw, dict):
         raise ValueError("settings must be an object")
-    return BotSettings(**{k: v for k, v in raw.items() if k in CLIENT_SETTING_FIELDS})
+    settings = BotSettings(**{k: v for k, v in raw.items() if k in CLIENT_SETTING_FIELDS})
+    if settings.opening and settings.opening not in BOOK.openings:
+        raise ValueError(f"Unknown opening '{settings.opening}' (was its file removed?)")
+    if settings.book not in ("all", "none") and settings.book not in {b.id for b in MOVE_BOOKS}:
+        raise ValueError(f"Unknown move book '{settings.book}' (was its file removed?)")
+    return settings
 
 
 async def _handle(session: GameSession, ws: WebSocket, msg: dict) -> None:
@@ -235,6 +254,7 @@ async def _handle(session: GameSession, ws: WebSocket, msg: dict) -> None:
         if color == "random":
             color = random.choice(["white", "black"])
         session.human = _color(color)
+        _reload_content()
         base = _client_settings(msg)
         session.personality = PERSONALITIES.get(msg.get("personality") or "")
         if session.personality:

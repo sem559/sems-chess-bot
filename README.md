@@ -21,7 +21,7 @@ refuses to stay home, then get a full game report afterwards.
 - 🎭 **9 opponents with personalities.** Each has its own strength, playstyle and favourite openings, and they talk during the game.
 - 🤪 **Joke playstyles** like Bongcloud (always 1.e4, 2.Ke2), Pawn Storm, Knight Rider, Coward and Never Castles. Stockfish is still underneath, so they're harder to beat than they look.
 - 🎚️ **Any strength from 400 ELO to full Stockfish 19.** From 1320 up this uses Stockfish's own calibrated ELO limiter.
-- 📖 **32 opening repertoires.** The bot follows its line (Najdorf, King's Gambit, London, Stafford…) until you leave it.
+- 📖 **32 opening repertoires, plus your own.** The bot follows its line (Najdorf, King's Gambit, London, Stafford…) until you leave it. Add your own repertoires as PGN, and Polyglot or PGN game collections as move books.
 - 📈 **Game report.** Accuracy for both sides, ?! / ? / ?? marks, an evaluation graph, and "best was…" for every move.
 - 🔍 **Analysis mode.** See Stockfish's top 3 lines while you play.
 - 🤖 **Optional Lichess bot.** Run your own openly labelled BOT account that accepts challenges.
@@ -96,7 +96,31 @@ Add an entry to [`sems/data/personalities.json`](sems/data/personalities.json) a
 - **Openings:** any `id` from [`sems/data/openings.json`](sems/data/openings.json). The `white` opening is used when the bot plays White, and `black` when it plays Black.
 - **Chat events:** `greeting`, `check`, `capture`, `blunder` (when you just gave something away), `winning`, `losing`, `win`, `loss`, `draw`
 
-You can add your own opening lines to `openings.json` the same way. The test suite checks that every line is legal.
+A personality can also use one of your move books with `"book": "<file name>"`.
+
+## 📚 Your own openings and move books
+
+Pick **Custom** as the opponent, and your files show up in the *Bot's opening* and *Move book* lists. New files
+appear when you start a new game; no restart needed.
+
+| Folder | Put in | What the bot does with it |
+|---|---|---|
+| [`openings/`](openings/) | `.pgn` (e.g. a Lichess study export) or `.json` lines | Follows your repertoire. Every PGN variation is another branch it can play. |
+| [`books/`](books/) | Polyglot `.bin` books, or any `.pgn` full of games | After the opening, plays moves from the book. A PGN of **your own games** makes the bot play your openings. |
+
+```pgn
+[Event "My Jobava London"]
+[Side "white"]
+
+1. d4 d5 (1... Nf6 2. Nc3 d5 3. Bf4) 2. Nc3 Nf6 3. Bf4 e6 4. e3 *
+```
+
+- Moves can be written normally (`Nf3`, `O-O`), with or without move numbers.
+- A typo doesn't break anything: the game shows a ⚠ note naming the file, line and move, and the rest still loads.
+- `python scripts/check_books.py` lists everything and checks it from the terminal.
+- Your files are **git-ignored**, so personal game exports (which contain usernames) never end up in a commit.
+
+The folder READMEs ([openings](openings/README.md), [books](books/README.md)) have the details.
 
 ## 📈 Game report
 
@@ -157,7 +181,7 @@ python scripts/match.py --a style=tactical --b max --sprt 0 5       # SPRT: is i
 
 1. **Repertoire:** play the next move of the chosen opening while the game is still on that line.
 2. **Signature moves:** e.g. Bongcloud Bob's 1.e4 and 2.Ke2 (never into a mate in one).
-3. **Polyglot book:** optional `.bin` books dropped in `books/`.
+3. **Move book:** your Polyglot `.bin` or PGN game collections in `books/`.
 4. **Stockfish:** either Stockfish picks the move itself (balanced style, or with its built-in ELO limiter), or it
    returns its top moves.
 5. **Style and strength:** only moves within a centipawn window of the best are allowed. Style bonuses tilt
@@ -180,7 +204,8 @@ sems/
   engine.py         Stockfish (UCI) wrapper
   strength.py       ELO → engine settings
   styles.py         playstyles
-  openings.py       repertoires + Polyglot books
+  openings.py       repertoires (built-in + your openings/ files)
+  books.py          move books (your books/ files: Polyglot or PGN games)
   personalities.py  opponents + chat
   report.py         post-game report maths
   data/             openings.json, personalities.json
@@ -189,6 +214,8 @@ sems/
 scripts/
   get_stockfish.py  downloads the official engine for your OS
   match.py          strength testing (Elo + SPRT)
+  check_books.py    lists your openings/books and reports problems
+openings/, books/   your own repertoires and move books (git-ignored)
 tests/              pytest suite (runs on Windows, macOS and Linux in CI)
 ```
 

@@ -109,6 +109,9 @@
   #graph { width: 100%; height: 90px; margin-top: 12px; cursor: crosshair; display: block;
            border-radius: 6px; background: var(--bar-black); }
   #ply-info { font-size: 13px; margin-top: 8px; min-height: 20px; }
+  #problems { color: var(--inacc); margin-top: 6px; }
+  #problems summary { cursor: pointer; }
+  #problems ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
 
   dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 14px; }
   dialog::backdrop { background: rgb(0 0 0 / .35); }
@@ -164,6 +167,11 @@
 
         <label class="field" for="opening">Bot's opening</label>
         <select id="opening"></select>
+        <details class="hint" id="problems" hidden><summary></summary><ul id="problem-list"></ul></details>
+
+        <label class="field" for="book">Move book</label>
+        <select id="book"></select>
+        <div class="hint" id="book-hint"></div>
       </div>
 
       <label class="field" for="movetime">Think time per move</label>
@@ -244,6 +252,7 @@ function settings() {
     elo: $('max').checked ? null : Number($('elo').value),
     style: $('style').value,
     opening: $('opening').value || null,
+    book: $('book').value || 'all',
     movetime: Number($('movetime').value),
   };
 }
@@ -301,14 +310,46 @@ function fillOpenings() {
   const botSide = human === 'white' ? 'black' : human === 'black' ? 'white' : null;
   const sel = $('opening'), keep = sel.value;
   sel.innerHTML = '<option value="">Engine decides</option>';
-  for (const side of ['white', 'black']) {
-    if (botSide && side !== botSide) continue;
+  const fits = (o) => !botSide || o.side === 'any' || o.side === botSide;
+  const label = (o) => (o.eco ? `${o.name} (${o.eco})` : o.name);
+  const groups = [
+    ['Your openings', (o) => o.source !== 'built-in'],
+    ['White openings', (o) => o.source === 'built-in' && o.side === 'white'],
+    ['Black defenses', (o) => o.source === 'built-in' && o.side === 'black'],
+  ];
+  for (const [title, test] of groups) {
+    const items = meta.openings.filter((o) => test(o) && fits(o));
+    if (!items.length) continue;
     const group = document.createElement('optgroup');
-    group.label = side === 'white' ? 'White openings' : 'Black defenses';
-    for (const o of meta.openings.filter((o) => o.side === side)) group.append(new Option(`${o.name} (${o.eco})`, o.id));
+    group.label = title;
+    for (const o of items) group.append(new Option(label(o), o.id));
     sel.append(group);
   }
   sel.value = [...sel.options].some((o) => o.value === keep) ? keep : '';
+}
+
+function fillBooks() {
+  const sel = $('book'), keep = sel.value || localStorageGet('book') || 'all';
+  sel.innerHTML = '';
+  sel.append(new Option(meta.books.length ? 'All my books' : 'None found', 'all'), new Option('No book', 'none'));
+  for (const b of meta.books) sel.append(new Option(`${b.name} (${b.kind === 'games' ? 'PGN games' : 'Polyglot'})`, b.id));
+  sel.value = [...sel.options].some((o) => o.value === keep) ? keep : 'all';
+  $('book-hint').textContent = meta.books.length
+    ? 'Used after the opening, while the position is in the book.'
+    : 'Add Polyglot .bin or PGN game files to the books/ folder.';
+}
+
+function showProblems() {
+  const box = $('problems');
+  box.hidden = !meta.problems.length;
+  box.querySelector('summary').textContent = `⚠ ${meta.problems.length} problem(s) in your opening files`;
+  $('problem-list').innerHTML = '';
+  for (const p of meta.problems) { const li = document.createElement('li'); li.textContent = p; $('problem-list').append(li); }
+}
+
+async function refreshContent() {
+  meta = await (await fetch('/api/meta')).json();
+  fillOpenings(); fillBooks(); showProblems();
 }
 function updateEloHint() {
   const max = $('max').checked, elo = Number($('elo').value), style = $('style').value;
@@ -507,7 +548,7 @@ async function init() {
   meta = await (await fetch('/api/meta')).json();
   for (const s of meta.styles) $('style').append(new Option(STYLE_LABELS[s] || s, s));
   $('elo').min = meta.elo.min; $('elo').max = meta.elo.max;
-  fillOpenings(); updateEloHint(); buildOpponents();
+  fillOpenings(); fillBooks(); showProblems(); updateEloHint(); buildOpponents();
 
   cg = Chessground($('board'), {
     animation: { duration: 180 },
@@ -522,7 +563,10 @@ async function init() {
   };
   $('elo').addEventListener('input', updateEloHint);
   $('elo').addEventListener('change', pushSettings);
-  for (const id of ['max', 'style', 'opening']) $(id).addEventListener('change', () => { if (opponent === 'custom') pushSettings(); });
+  for (const id of ['max', 'style', 'opening', 'book']) $(id).addEventListener('change', () => { if (opponent === 'custom') pushSettings(); });
+  $('book').addEventListener('change', () => localStorageSet('book', $('book').value));
+  // Pick up new files in openings/ and books/ when you come back to the tab.
+  window.addEventListener('focus', () => { refreshContent().catch(() => {}); });
   $('movetime').addEventListener('change', pushSettings);
   document.querySelectorAll('input[name=color]').forEach((r) => r.addEventListener('change', fillOpenings));
   $('new').onclick = newGame;

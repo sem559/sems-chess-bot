@@ -69,7 +69,7 @@ def test_easy_move_returns_early(bot):
 def test_hard_move_uses_full_budget(bot):
     board = chess.Board()  # many near-equal moves: no early exit
     start = time.perf_counter()
-    decision = bot.choose_move(board, BotSettings(movetime=0.8, use_polyglot=False))
+    decision = bot.choose_move(board, BotSettings(movetime=0.8, book="none"))
     assert decision.source == "engine" and time.perf_counter() - start >= 0.7
 
 

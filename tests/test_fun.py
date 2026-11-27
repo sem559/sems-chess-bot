@@ -87,7 +87,7 @@ def test_bongcloud_bot_actually_plays_it():
     with EngineWrapper() as engine:
         bot = SemsBot(engine, rng=random.Random(3))
         board = chess.Board()
-        settings = BotSettings(style=Style.BONGCLOUD, elo=1200, movetime=0.05, use_polyglot=False)
+        settings = BotSettings(style=Style.BONGCLOUD, elo=1200, movetime=0.05, book="none")
         board.push(bot.choose_move(board, settings).move)
         board.push_uci("e7e5")
         decision = bot.choose_move(board, settings)

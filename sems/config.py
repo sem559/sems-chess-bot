@@ -33,7 +33,7 @@ class BotSettings(BaseModel):
     elo: int | None = Field(None, ge=MIN_ELO, le=MAX_ELO, description="None = full strength")
     style: Style = Style.BALANCED
     opening: str | None = Field(None, description="Opening id from data/openings.json")
-    use_polyglot: bool = True
+    book: str = Field("all", description="Move book from books/: 'all', 'none', or a book id (file name)")
     movetime: float = Field(1.0, gt=0, le=60, description="Seconds per move when no clock is given")
     threads: int = Field(1, ge=1, le=64)
     hash_mb: int = Field(128, ge=16, le=8192)
@@ -57,7 +57,3 @@ def stockfish_path() -> Path:
         "Stockfish not found. Run `python scripts/get_stockfish.py`, install it (e.g. `brew install stockfish`, "
         "`sudo apt install stockfish`), or set STOCKFISH_PATH in .env."
     )
-
-
-def polyglot_books() -> list[Path]:
-    return sorted((ROOT / "books").glob("*.bin"))

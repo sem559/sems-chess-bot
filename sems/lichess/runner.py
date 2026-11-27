@@ -30,7 +30,7 @@ from ..personalities import Chatter, load_personalities
 
 log = logging.getLogger("sems.lichess")
 CONFIG = Path(__file__).resolve().parent / "config.yaml"
-BOOK = OpeningBook.load()
+BOOK = OpeningBook.load_all()  # built-in + your openings/ files
 PERSONALITIES = load_personalities()
 
 
@@ -66,7 +66,7 @@ def persona_for(speed: str | None, color: chess.Color, cfg: dict) -> BotSettings
         return personality.settings(color, threads=engine.get("threads", 1), hash_mb=engine.get("hash_mb", 128))
     data.pop("personality", None)
     opening = data.get("opening")
-    if opening and opening in BOOK.openings and BOOK.get(opening).side != ("white" if color else "black"):
+    if opening and (opening not in BOOK.openings or not BOOK.get(opening).plays_as(color)):
         data["opening"] = None
     return BotSettings(threads=engine.get("threads", 1), hash_mb=engine.get("hash_mb", 128), **data)
 
@@ -134,7 +134,7 @@ def play_game(client, game_id: str, my_id: str, bot: SemsBot, cfg: dict, max_thi
             personality = personality_for(event.get("speed"), cfg)
             chatter = Chatter(personality) if personality else None
             log.info("game %s: playing as %s with %s", game_id, "white" if color else "black",
-                     settings.model_dump(mode="json", exclude={"threads", "hash_mb", "use_polyglot", "movetime"}))
+                     settings.model_dump(mode="json", exclude={"threads", "hash_mb", "movetime"}))
             state = event["state"]
             if chatter and len(state.get("moves", "").split()) < 2:  # not on reconnects mid-game
                 _chat(client, game_id, chatter.greet())
